@@ -72,7 +72,67 @@ class Board
             grid[rr, cc] = Cell.Ship;
         }
     }
+    public bool? Shoot(int r, int c, out string result)
+    {
+        result = "";
 
+        if (!IsInBounds(r, c))
+        {
+            result = "Выстрел вне поля!";
+            return null;
+        }
+
+        if (grid[r, c] == Cell.Hit || grid[r, c] == Cell.Miss)
+        {
+            result = "Вы уже стреляли в эту клетку.";
+            return null;
+        }
+
+        if (grid[r, c] == Cell.Ship)
+        {
+            grid[r, c] = Cell.Hit;
+            result = IsShipSunk(r, c) ? "Корабль потоплен!" : "Попадание!";
+            return true;
+        }
+
+        grid[r, c] = Cell.Miss;
+        result = "Мимо.";
+        return false;
+    }
+    private bool IsShipSunk(int r, int c)
+    {
+
+        for (int dr = -1; dr <= 1; dr++)
+        {
+            for (int dc = -1; dc <= 1; dc++)
+            {
+                if (Math.Abs(dr) == Math.Abs(dc)) continue;
+                int rr = r, cc = c;
+                while (IsInBounds(rr, cc))
+                {
+                    if (grid[rr, cc] == Cell.Ship) return false;
+                    if (grid[rr, cc] != Cell.Hit) break;
+                    rr += dr; cc += dc;
+                }
+            }
+        }
+        return true;
+    }
+    public string GetFoggedRow(int row)
+    {
+        string line = $"{row + 1,2} ";
+        for (int c = 0; c < N; c++)
+        {
+            char ch = grid[row, c] switch
+            {
+                Cell.Hit => 'X',
+                Cell.Miss => 'o',
+                _ => '.'
+            };
+            line += $" {ch}";
+        }
+        return line;
+    }
     public void PrintOwn()
     {
         Console.Write("   ");
@@ -96,10 +156,18 @@ class Board
             Console.WriteLine();
         }
     }
+    public bool HasShipsLeft()
+    {
+        for (int r = 0; r < N; r++)
+            for (int c = 0; c < N; c++)
+                if (grid[r, c] == Cell.Ship)
+                    return true;
+        return false;
+    }
 }
 class Program
 {
-        static bool TryParseCoord(string part1, string part2, out int r, out int c)
+    static bool TryParseCoord(string part1, string part2, out int r, out int c)
     {
         r = -1; c = -1;
         string token = (part1 ?? "").Trim().ToUpper();
@@ -208,9 +276,9 @@ class Program
     }
 
     static Board PlaceShipsForPlayer(int playerNumber)
-{
-    var board = new Board();
-    var specs = new List<ShipSpec> {
+    {
+        var board = new Board();
+        var specs = new List<ShipSpec> {
         new ShipSpec(4,1),
         new ShipSpec(3,2),
         new ShipSpec(2,3),
@@ -218,119 +286,117 @@ class Program
     };
 
 
-    Console.Clear();
-    Console.WriteLine($"\n=== Расстановка игрока {playerNumber} ===");
-    Console.WriteLine("Координаты: буква A-J и число 1-10. Примеры: A7 H, C10 V, J1");
-    Console.WriteLine("Ориентация H = горизонтально, V = вертикально.");
-    Console.WriteLine("Введите 'exit' чтобы прервать (не рекомендуется).");
-    Console.WriteLine();
+        Console.Clear();
+        Console.WriteLine($"\n=== Расстановка игрока {playerNumber} ===");
+        Console.WriteLine("Координаты: буква A-J и число 1-10. Примеры: A7 H, C10 V, J1");
+        Console.WriteLine("Ориентация H = горизонтально, V = вертикально.");
+        Console.WriteLine("Введите 'exit' чтобы прервать (не рекомендуется).");
+        Console.WriteLine();
 
-    int fieldTop = Console.CursorTop;
+        int fieldTop = Console.CursorTop;
 
-    int msgTop = fieldTop + Board.N + 1;
+        int msgTop = fieldTop + Board.N + 1;
 
-    int msgLines = 4;
+        int msgLines = 4;
 
-    foreach (var spec in specs)
-    {
-        for (int idx = 0; idx < spec.Count; idx++)
+        foreach (var spec in specs)
         {
-            while (true)
+            for (int idx = 0; idx < spec.Count; idx++)
             {
-                Console.SetCursorPosition(0, fieldTop);
-                board.PrintOwn();
-
-                for (int i = 0; i < msgLines; i++)
+                while (true)
                 {
-                    try
-                    {
-                        Console.SetCursorPosition(0, msgTop + i);
-                        Console.Write(new string(' ', Math.Max(80, Console.WindowWidth)));
-                    }
-                    catch{ }
-                }
-                try
-                {
-                    Console.SetCursorPosition(0, msgTop);
-                }
-                catch { }
-                Console.WriteLine($"Игрок {playerNumber} — расстановка (корабль {spec.Size}-палубный, {idx + 1}/{spec.Count})");
-                Console.Write("Введите позицию и ориентацию (пример \"A7 H\"): ");
+                    Console.SetCursorPosition(0, fieldTop);
+                    board.PrintOwn();
 
-                string? line = Console.ReadLine() ?? "";
-
-                if (line.Trim().ToLower() == "exit")
-                {
-                    Console.SetCursorPosition(0, msgTop + 1);
-                    Console.WriteLine("Ввод прерван пользователем.");
-                    Environment.Exit(0);
-                }
-
-                if (!TryParsePlacementInput(line, spec.Size, out int r, out int c, out bool hor, out string? error))
-                {
-                    try { Console.SetCursorPosition(0, msgTop + 1); } catch { }
-                    Console.WriteLine();
-                    Console.WriteLine($"Ошибка: {error}");
-                    Console.WriteLine("Нажмите Enter и попробуйте снова...");
-
-                    Console.ReadLine();
-
-                    int clearLines = msgLines + 2;
-                    for (int i = 0; i < clearLines; i++)
-                    {
-                        try
-                        {
-                        Console.SetCursorPosition(0, msgTop + i);
-                        Console.Write(new string(' ', Console.WindowWidth));
-                        }
-                        catch { }
-                    }
-
-                    try { Console.SetCursorPosition(0, msgTop); } catch { }
-                        continue;
-                }
-
-                if (!board.CanPlace(r, c, spec.Size, hor, out string placeError))
-                {
-                    try { Console.SetCursorPosition(0, msgTop + 1); } catch { }
-                    Console.WriteLine();
-                    Console.WriteLine($"Ошибка: {placeError}");
-                    Console.WriteLine("Нажмите Enter и попробуйте другое место...");
-
-                    Console.ReadLine();
-
-                    int clearLines = msgLines + 2;
-                    for (int i = 0; i < clearLines; i++)
+                    for (int i = 0; i < msgLines; i++)
                     {
                         try
                         {
                             Console.SetCursorPosition(0, msgTop + i);
-                            Console.Write(new string(' ', Console.WindowWidth));
+                            Console.Write(new string(' ', Math.Max(80, Console.WindowWidth)));
                         }
                         catch { }
                     }
+                    try
+                    {
+                        Console.SetCursorPosition(0, msgTop);
+                    }
+                    catch { }
+                    Console.WriteLine($"Игрок {playerNumber} — расстановка (корабль {spec.Size}-палубный, {idx + 1}/{spec.Count})");
+                    Console.Write("Введите позицию и ориентацию (пример \"A7 H\"): ");
+
+                    string? line = Console.ReadLine() ?? "";
+
+                    if (line.Trim().ToLower() == "exit")
+                    {
+                        Console.SetCursorPosition(0, msgTop + 1);
+                        Console.WriteLine("Ввод прерван пользователем.");
+                        Environment.Exit(0);
+                    }
+
+                    if (!TryParsePlacementInput(line, spec.Size, out int r, out int c, out bool hor, out string? error))
+                    {
+                        try { Console.SetCursorPosition(0, msgTop + 1); } catch { }
+                        Console.WriteLine();
+                        Console.WriteLine($"Ошибка: {error}");
+                        Console.WriteLine("Нажмите Enter и попробуйте снова...");
+
+                        Console.ReadLine();
+
+                        int clearLines = msgLines + 2;
+                        for (int i = 0; i < clearLines; i++)
+                        {
+                            try
+                            {
+                                Console.SetCursorPosition(0, msgTop + i);
+                                Console.Write(new string(' ', Console.WindowWidth));
+                            }
+                            catch { }
+                        }
 
                         try { Console.SetCursorPosition(0, msgTop); } catch { }
                         continue;
-                }
+                    }
 
-                board.Place(r, c, spec.Size, hor);
-                break;
+                    if (!board.CanPlace(r, c, spec.Size, hor, out string placeError))
+                    {
+                        try { Console.SetCursorPosition(0, msgTop + 1); } catch { }
+                        Console.WriteLine();
+                        Console.WriteLine($"Ошибка: {placeError}");
+                        Console.WriteLine("Нажмите Enter и попробуйте другое место...");
+
+                        Console.ReadLine();
+
+                        int clearLines = msgLines + 2;
+                        for (int i = 0; i < clearLines; i++)
+                        {
+                            try
+                            {
+                                Console.SetCursorPosition(0, msgTop + i);
+                                Console.Write(new string(' ', Console.WindowWidth));
+                            }
+                            catch { }
+                        }
+
+                        try { Console.SetCursorPosition(0, msgTop); } catch { }
+                        continue;
+                    }
+
+                    board.Place(r, c, spec.Size, hor);
+                    break;
+                }
             }
         }
+        Console.Clear();
+        Console.WriteLine($"=== Итоговая расстановка игрока {playerNumber} ===");
+        Console.WriteLine();
+        board.PrintOwn();
+        Console.WriteLine();
+        Console.WriteLine("Нажмите Enter, чтобы продолжить...");
+        Console.ReadLine();
+        return board;
     }
-    Console.Clear();
-    Console.WriteLine($"=== Итоговая расстановка игрока {playerNumber} ===");
-    Console.WriteLine();
-    board.PrintOwn();
-    Console.WriteLine();
-    Console.WriteLine("Нажмите Enter, чтобы продолжить...");
-    Console.ReadLine();
-    return board;
-}
-
-
-    static void Main()
+        static void Main()
     {
         Console.Clear();
         Console.WriteLine("=== Морской бой: этап 1 — расстановка кораблей ===");
@@ -338,6 +404,9 @@ class Program
         Console.Clear();
         Board board2 = PlaceShipsForPlayer(2);
         Console.Clear();
-        Console.WriteLine("Оба игрока расставили корабли. Далее будет игровой процесс (этап 2).");
+
+        Console.WriteLine("=== Этап 2 — Игра начинается! ===");
+        
+        }
     }
-}
+    
