@@ -325,7 +325,7 @@ class Program
                     Console.WriteLine($"Игрок {playerNumber} — расстановка (корабль {spec.Size}-палубный, {idx + 1}/{spec.Count})");
                     Console.Write("Введите позицию и ориентацию (пример \"A7 H\"): ");
 
-                    string? line = Console.ReadLine() ?? "";
+                    string? line = ReadInputOrExit() ?? "";
 
                     if (line.Trim().ToLower() == "exit")
                     {
@@ -341,7 +341,7 @@ class Program
                         Console.WriteLine($"Ошибка: {error}");
                         Console.WriteLine("Нажмите Enter и попробуйте снова...");
 
-                        Console.ReadLine();
+                        ReadInputOrExit();
 
                         int clearLines = msgLines + 2;
                         for (int i = 0; i < clearLines; i++)
@@ -365,7 +365,7 @@ class Program
                         Console.WriteLine($"Ошибка: {placeError}");
                         Console.WriteLine("Нажмите Enter и попробуйте другое место...");
 
-                        Console.ReadLine();
+                        ReadInputOrExit();
 
                         int clearLines = msgLines + 2;
                         for (int i = 0; i < clearLines; i++)
@@ -393,10 +393,44 @@ class Program
         board.PrintOwn();
         Console.WriteLine();
         Console.WriteLine("Нажмите Enter, чтобы продолжить...");
-        Console.ReadLine();
+        ReadInputOrExit();
         return board;
     }
-        static void Main()
+    static void PrintBothBoardsSideBySide(Board own, Board enemy)
+    {
+        Console.Clear();
+        Console.WriteLine("      (Ваше поле)                  (Поле соперника)");
+        Console.WriteLine();
+
+        Console.Write("   ");
+        for (int col = 0; col < Board.N; col++) Console.Write($" {(char)('A' + col)}");
+        Console.Write("        ");
+        for (int col = 0; col < Board.N; col++) Console.Write($" {(char)('A' + col)}");
+        Console.WriteLine();
+
+        for (int r = 0; r < Board.N; r++)
+        {
+            string ownRow = $"{r + 1,2} ";
+            for (int c = 0; c < Board.N; c++)
+            {
+                char ch = own.GetType().GetField("grid", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                    ?.GetValue(own) is Cell[,] g ? g[r, c] switch
+                    {
+                        Cell.Empty => '.',
+                        Cell.Ship => 'S',
+                        Cell.Hit => 'X',
+                        Cell.Miss => 'o',
+                        _ => '?'
+                    } : '?';
+                ownRow += $" {ch}";
+            }
+
+            string enemyRow = enemy.GetFoggedRow(r);
+            Console.WriteLine($"{ownRow}     {enemyRow}");
+        }
+    }
+
+    static void Main()
     {
         Console.Clear();
         Console.WriteLine("=== Морской бой: этап 1 — расстановка кораблей ===");
@@ -406,7 +440,61 @@ class Program
         Console.Clear();
 
         Console.WriteLine("=== Этап 2 — Игра начинается! ===");
-        
+        int currentPlayer = 1;
+        var boards = new[] { board1, board2 };
+
+        while (true)
+        {
+            var attacker = boards[currentPlayer - 1];
+            var defender = boards[2 - currentPlayer];
+            Console.Clear();
+            Console.WriteLine($"=== Сейчас ходит игрок {currentPlayer} ===");
+            Console.WriteLine("Нажмите Enter, чтобы начать свой ход...");
+            ReadInputOrExit();
+            Console.Clear();
+            Console.WriteLine($"Ход игрока {currentPlayer}:");
+            PrintBothBoardsSideBySide(attacker, defender);
+
+            Console.Write("Введите координату для выстрела (например, B7): ");
+            string input = ReadInputOrExit().Trim().ToUpper() ?? "";
+
+            if (!TryParseCoord(input, null, out int r, out int c))
+            {
+                Console.WriteLine("Неверный ввод! Нажмите Enter и попробуйте снова...");
+                Console.ReadLine();
+                continue;
+            }
+
+            bool? hit = defender.Shoot(r, c, out string result);
+                Console.WriteLine(result);
+                if (hit == null)
+                {
+                Console.WriteLine("Ход не засчитан, попробуйте другую клетку...");
+                Console.ReadLine();
+                continue;
+                }
+
+                if (!defender.HasShipsLeft())
+                {
+                    Console.WriteLine($"\n🎉 Игрок {currentPlayer} победил! Все корабли противника потоплены!");
+                    break;
+                }
+
+                Console.WriteLine("Нажмите Enter, чтобы продолжить...");
+                Console.ReadLine();
+
+                if (hit == false)
+                currentPlayer = 3 - currentPlayer;
         }
     }
-    
+    static string ReadInputOrExit()
+    {
+        string? input = Console.ReadLine();
+        if (input != null && input.Trim().ToLower() == "exit")
+        {
+            Console.WriteLine("Выход из игры...");
+            Environment.Exit(0);
+        }
+        return input ?? "";
+    }
+}
